@@ -23,7 +23,7 @@ export const recapSettings = defineSettings({
 });
 
 export const quietSummaryRpc = defineRpc({
-  name: "recap.quietSummary",
+  name: "recap.quiet-summary",
   input: z.object({ agentId: z.string() }),
   output: z.object({ summary: z.string() }),
 });
