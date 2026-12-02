@@ -4,7 +4,7 @@
 
 ![Recap: Paseo plugin screen (illustration)](docs/hero.svg)
 
-Adds Recap and More buttons to every agent's composer. Recap sends your recap prompt to the agent in one tap (disabled while the agent is busy). More offers other prompts and a quiet summary that a small Claude model writes from the chat without interrupting the agent.
+Adds a Recap button to every agent's composer. It opens a menu: send your recap prompt or another saved prompt to the agent, or get a quiet summary that a small Claude model writes from the chat without interrupting the agent.
 
 ![The Recap button, outlined, in an agent's composer](assets/screenshot-recap.png)
 

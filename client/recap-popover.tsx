@@ -1,26 +1,40 @@
-import { type PluginButtonContentProps, usePaseo, useRpc, useSettings } from "@getpaseo/plugin/client";
+import {
+  type PluginButtonContentProps,
+  useAgent,
+  usePaseo,
+  useRpc,
+  useSettings,
+} from "@getpaseo/plugin/client";
 import { useMutation } from "@tanstack/react-query";
 import { Pressable, ScrollView, Text, View } from "react-native";
-import { quietSummaryRpc, recapSettings } from "../shared/contracts";
+import { DEFAULT_PROMPT, quietSummaryRpc, recapSettings } from "../shared/contracts";
 
-export function MorePopover(props: PluginButtonContentProps) {
+export function RecapPopover(props: PluginButtonContentProps) {
   const { theme, close } = props;
   const agentId = props.context === "agent" ? props.agentId : null;
   const paseo = usePaseo();
   const settings = useSettings(recapSettings);
   const summarize = useMutation({ mutationFn: useRpc(quietSummaryRpc) });
+  // A prompt sent mid-turn would land inside the agent's work; the quiet summary still runs.
+  const busy = useAgent(agentId ?? "", (agent) => agent?.status === "running");
   if (!agentId) return null;
   const row = { paddingVertical: 8, paddingHorizontal: 12 };
   const text = { color: theme.colors.foreground };
   const muted = { color: theme.colors.foregroundMuted, fontSize: 12 };
-  const variants = settings.status === "ready" ? settings.values.variants : [];
+  const values = settings.status === "ready" ? settings.values : null;
+  const prompts = [
+    { title: "Recap", prompt: values?.prompt || DEFAULT_PROMPT },
+    ...(values?.variants ?? []),
+  ];
   return (
     <View style={{ minWidth: 260, maxWidth: 420, backgroundColor: theme.colors.surface0 }}>
-      {variants.map((v) => (
+      {busy ? <Text style={[row, muted]}>The agent is working; prompts are off until it stops.</Text> : null}
+      {prompts.map((v) => (
         <Pressable
           key={v.title}
           accessibilityRole="button"
-          style={row}
+          disabled={busy}
+          style={[row, busy ? { opacity: 0.4 } : null]}
           onPress={() => {
             void paseo.agents.ref(agentId).send(v.prompt);
             close();
