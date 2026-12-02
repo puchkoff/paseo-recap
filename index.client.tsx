@@ -1,17 +1,46 @@
 import type { PluginButtonRegistration, PluginClientContext } from "@getpaseo/plugin/client";
+import { settingsRpc } from "@getpaseo/plugin";
+import { MorePopover } from "./client/more-popover";
+import { SettingsScreen } from "./client/settings-screen";
+import { DEFAULT_PROMPT, recapSettings } from "./shared/contracts";
 
-const PROMPT = "status? what's next? tldr. also remind me in one line what my first prompt in this session was.";
+type Agent = { id: string; workspaceId?: string | null; status?: string | null };
+type Pills = { workspaceId: string; recap: PluginButtonRegistration; more: PluginButtonRegistration };
 
 export default function contribute(client: PluginClientContext) {
-  const pills = new Map<string, PluginButtonRegistration>();
+  const pills = new Map<string, Pills>();
   const lifetime = new AbortController();
-  const register = (agent: { id: string; workspaceId?: string | null }) => {
-    // Agents upsert on every status change; an existing pill stays.
-    if (lifetime.signal.aborted || !agent.workspaceId || pills.has(agent.id)) return;
+  const settings = settingsRpc(recapSettings.id);
+
+  const sendRecap = async (agentId: string) => {
+    // Read on every press so a saved prompt applies without a reload.
+    const state = await client.rpc(settings.read, {}).catch(() => null);
+    const values = state?.status === "ready" ? (state.values as { prompt?: string }) : null;
+    await client.paseo.agents.ref(agentId).send(values?.prompt || DEFAULT_PROMPT);
+  };
+
+  const remove = (agentId: string) => {
+    const entry = pills.get(agentId);
+    entry?.recap.remove();
+    entry?.more.remove();
+    pills.delete(agentId);
+  };
+
+  const register = (agent: Agent) => {
+    if (lifetime.signal.aborted || !agent.workspaceId) return;
+    // A busy agent would get the recap mid-turn; the quiet summary in "More" works instead.
+    const busy = agent.status === "running";
+    const existing = pills.get(agent.id);
+    if (existing && existing.workspaceId === agent.workspaceId) {
+      existing.recap.update({ disabled: busy });
+      return;
+    }
+    // Upserts repeat on every status change; re-create only when the workspace moved.
+    remove(agent.id);
     const agentId = agent.id;
-    pills.set(
-      agentId,
-      client.addComposerPill({
+    pills.set(agentId, {
+      workspaceId: agent.workspaceId,
+      recap: client.addComposerPill({
         id: "recap",
         workspaceId: agent.workspaceId,
         agentId,
@@ -19,15 +48,35 @@ export default function contribute(client: PluginClientContext) {
           title: "Ask for a TL;DR recap and next steps",
           label: "Recap",
           icon: "ListChecks",
-          behavior: { kind: "action", onPress: () => client.paseo.agents.ref(agentId).send(PROMPT) },
+          disabled: busy,
+          behavior: { kind: "action", onPress: () => sendRecap(agentId) },
         },
       }),
-    );
+      more: client.addComposerPill({
+        id: "recap-more",
+        workspaceId: agent.workspaceId,
+        agentId,
+        button: {
+          title: "More recaps: variants and a quiet summary",
+          label: "More",
+          icon: "ChevronDown",
+          behavior: { kind: "popover", Content: MorePopover },
+        },
+      }),
+    });
   };
+
   const removeAll = () => {
-    for (const pill of pills.values()) pill.remove();
-    pills.clear();
+    for (const id of [...pills.keys()]) remove(id);
   };
+
+  const removeSettings = client.addSettingsScreen({
+    id: "settings",
+    title: "Recap",
+    icon: "ListChecks",
+    Component: SettingsScreen,
+  });
+
   void client.paseo.agents
     .list({ subscribe: {}, signal: lifetime.signal })
     .then(({ subscription }) => {
@@ -40,8 +89,7 @@ export default function contribute(client: PluginClientContext) {
           if (message.type !== "agent_update") return;
           const update = message.payload;
           if (update.kind === "upsert") return register(update.agent);
-          pills.get(update.agentId)?.remove();
-          pills.delete(update.agentId);
+          remove(update.agentId);
         },
       });
       return undefined;
@@ -49,8 +97,10 @@ export default function contribute(client: PluginClientContext) {
     .catch((error) => {
       if (!lifetime.signal.aborted) console.error("[paseo-recap] agent observation failed", error);
     });
+
   return () => {
     lifetime.abort();
     removeAll();
+    removeSettings();
   };
 }
