@@ -1,7 +1,7 @@
 {
   "id": "paseo-recap",
   "name": "Recap",
-  "description": "A Recap button in the chat that asks the agent for a TL;DR recap and next steps.",
+  "description": "A Recap button in the chat that sends \"status? next steps?\" to the current chat.",
   "icon": "assets/icon.png",
   "media": [
     "assets/screenshot-recap.png"

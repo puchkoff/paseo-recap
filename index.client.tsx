@@ -1,6 +1,6 @@
 import type { PluginButtonRegistration, PluginClientContext } from "@getpaseo/plugin/client";
-import { RecapPopover } from "./client/recap-popover";
-import { SettingsScreen } from "./client/settings-screen";
+
+const PROMPT = "status? next steps?";
 
 type Agent = { id: string; workspaceId?: string | null };
 type Pill = { workspaceId: string; pill: PluginButtonRegistration };
@@ -26,10 +26,13 @@ export default function contribute(client: PluginClientContext) {
         workspaceId: agent.workspaceId,
         agentId: agent.id,
         button: {
-          title: "Recap prompts and a quiet summary",
+          title: `Ask the agent: ${PROMPT}`,
           label: "Recap",
           icon: "ListChecks",
-          behavior: { kind: "popover", Content: RecapPopover },
+          behavior: {
+            kind: "action",
+            onPress: () => client.paseo.agents.ref(agent.id).send(PROMPT),
+          },
         },
       }),
     });
@@ -38,13 +41,6 @@ export default function contribute(client: PluginClientContext) {
   const removeAll = () => {
     for (const id of [...pills.keys()]) remove(id);
   };
-
-  const removeSettings = client.addSettingsScreen({
-    id: "settings",
-    title: "Recap",
-    icon: "ListChecks",
-    Component: SettingsScreen,
-  });
 
   void client.paseo.agents
     .list({ subscribe: {}, signal: lifetime.signal })
@@ -70,6 +66,5 @@ export default function contribute(client: PluginClientContext) {
   return () => {
     lifetime.abort();
     removeAll();
-    removeSettings();
   };
 }
