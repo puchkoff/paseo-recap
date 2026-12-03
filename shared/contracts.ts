@@ -1,8 +1,7 @@
 import { defineRpc, defineSettings } from "@getpaseo/plugin";
 import { z } from "zod";
 
-export const DEFAULT_PROMPT =
-  "status? what's next? tldr. also remind me in one line what my first prompt in this session was.";
+export const DEFAULT_PROMPT = "status and next steps?";
 
 const variant = z.object({ title: z.string(), prompt: z.string() });
 
